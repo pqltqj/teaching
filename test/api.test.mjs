@@ -7,6 +7,7 @@ class Store {
   async get(k){return structuredClone(this.data.get(k))}
   async put(k,v){this.data.set(k,structuredClone(v))}
   async delete(k){this.data.delete(k)}
+  async transaction(run){return run(this)}
   async list({prefix}){return new Map([...this.data].filter(([k])=>k.startsWith(prefix)))}
 }
 const env={TEACHER_PASSWORD:'a long test-only teacher password'};
