@@ -103,6 +103,34 @@ export async function handleApi(request, env, storage) {
     await storage.put('lock:' + body.course + ':' + body.date, body.locked);
     return json({ok: true});
   }
+  if (path === '/api/review-sets' && method === 'POST') {
+    const body = await readJson(request, 1500000);
+    const set = {date: body?.date, title: body?.title, questions: body?.questions};
+    if (typeof body?.course !== 'string' || typeof set.title !== 'string' || !set.title.trim() || set.title.length > 160 ||
+        typeof set.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(set.date) ||
+        !Number.isFinite(Date.parse(set.date)) || new Date(set.date).toISOString().slice(0, 10) !== set.date ||
+        !validateBank({courses: [{id: body.course, name: '', sets: [set]}]}) ||
+        set.questions.some(q => !q.question.trim() || !q.answer.trim())) {
+      return json({error: 'Choose a valid date and enter a title and all six questions and answers.'}, 400);
+    }
+    return storage.transaction(async txn => {
+      const bank = await txn.get('bank');
+      const course = bank?.courses.find(c => c.id === body.course);
+      if (!course) return json({error: 'Course not found.'}, 404);
+      if (course.sets.some(existing => existing.date === set.date)) {
+        return json({error: 'This course already has a review set for that date.'}, 409);
+      }
+      if (course.sets.length >= 2000) return json({error: 'This course has reached its review set limit.'}, 409);
+      course.sets.push({
+        date: set.date,
+        title: set.title.trim(),
+        questions: set.questions.map(q => ({question: q.question.trim(), answer: q.answer.trim()}))
+      });
+      await txn.put('bank', bank);
+      await txn.put('lock:' + course.id + ':' + set.date, true);
+      return json({ok: true}, 201);
+    });
+  }
   if (path === '/api/import' && method === 'POST') {
     const body = await readJson(request, 1500000);
     if (!validateBank(body)) return json({error: 'Choose a review bank JSON file with unique courses and dates and exactly six questions per set.'}, 400);

@@ -7,6 +7,7 @@ class Store {
   async get(k){return structuredClone(this.data.get(k))}
   async put(k,v){this.data.set(k,structuredClone(v))}
   async delete(k){this.data.delete(k)}
+  async transaction(run){return run(this)}
   async list({prefix}){return new Map([...this.data].filter(([k])=>k.startsWith(prefix)))}
 }
 const env={TEACHER_PASSWORD:'a long test-only teacher password'};
@@ -69,4 +70,33 @@ test('device preview reads locked sets without teacher privileges or public unlo
  const second=await call('/api/preview/login',{password:env.TEACHER_PASSWORD});const next=second.headers.get('Set-Cookie').split(';')[0];
  const key='session:'+next.split('=')[1];const session=await storage.get(key);session.expires=0;await storage.put(key,session);
  assert.equal((await call('/api/preview/bank',undefined,next)).status,401);
+});
+
+test('adding one dated set keeps existing cards and lock states and redacts the new cards', async () => {
+  const storage = new Store(), call = client(storage);
+  await storage.put('bank', sample);
+  await storage.put('lock:biology30:2026-10-15', false);
+  await storage.put('lock:biology30:2026-10-16', false);
+  const login = await call('/api/login', {password: env.TEACHER_PASSWORD});
+  const cookie = login.headers.get('Set-Cookie').split(';')[0];
+  const preview = await call('/api/preview/login', {password: env.TEACHER_PASSWORD});
+  const previewCookie = preview.headers.get('Set-Cookie').split(';')[0];
+  const date = '2026-10-16';
+  const questions = Array.from({length: 6}, (_, i) => ({question: 'New question ' + i, answer: 'New answer ' + i}));
+  const set = {course: 'biology30', date, title: 'New set', questions};
+
+  assert.equal((await call('/api/review-sets', set)).status, 401);
+  assert.equal((await call('/api/review-sets', set, previewCookie)).status, 401);
+  assert.equal((await call('/api/review-sets', set, cookie, 'https://evil.test')).status, 403);
+  assert.equal((await call('/api/review-sets', {...set, date: '2026-02-30'}, cookie)).status, 400);
+  assert.equal((await call('/api/review-sets', {...set, questions: questions.slice(1)}, cookie)).status, 400);
+  assert.equal((await call('/api/review-sets', {...set, course: 'missing'}, cookie)).status, 404);
+  assert.equal((await call('/api/review-sets', set, cookie)).status, 201);
+  assert.equal((await call('/api/review-sets', {...set, title: 'Replacement'}, cookie)).status, 409);
+
+  const publicBank = await (await call('/api/bank')).json();
+  assert.deepEqual(publicBank.courses[0].sets[0], {...sample.courses[0].sets[0], locked: false, count: 6});
+  assert.deepEqual(publicBank.courses[0].sets[1], {date, title: set.title, locked: true, count: 6, questions: []});
+  const privateBank = await (await call('/api/preview/bank', undefined, previewCookie)).json();
+  assert.deepEqual(privateBank.courses[0].sets[1].questions, questions);
 });
