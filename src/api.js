@@ -1,4 +1,5 @@
 import {ensureMitosisReview} from './mitosis-review.js';
+import {ensureBloodCirculationReview} from './blood-circulation-review.js';
 import {calendarState, updateCalendar} from './calendar.js';
 import {handleJeopardy} from './jeopardy.js';
 const cookieName = '__Host-review-session';
@@ -75,8 +76,9 @@ export async function handleApi(request, env, storage) {
   const previewBank = path === '/api/preview/bank';
   if ((path === '/api/bank' || previewBank) && method === 'GET') {
     if (previewBank && !await teacher(request, env, storage, 'preview')) return json({error: 'Enter your teacher passphrase to preview on this device.'}, 401);
-    // Apply the concise November 2 revision before serving review cards.
+    // Apply dated review updates before serving review cards.
     await ensureMitosisReview(storage);
+    await ensureBloodCirculationReview(storage);
     const bank = await storage.get('bank');
     if (!bank) return json({teacher: isTeacher, courses: [], needsImport: true});
     const courses = [];
@@ -88,7 +90,7 @@ export async function handleApi(request, env, storage) {
       }
       courses.push({id: course.id, name: course.name, sets});
     }
-    return json({teacher: isTeacher, courses, reviewRevision: 'mitosis-v3'});
+    return json({teacher: isTeacher, courses, reviewRevision: 'blood-circulation-2026-11-30'});
   }
   if (!isTeacher) return json({error: 'Sign in with your teacher password.'}, 401);
   if (path === '/api/calendar' && method === 'POST') {
