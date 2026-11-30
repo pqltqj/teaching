@@ -1,5 +1,6 @@
 import {ensureMitosisReview} from './mitosis-review.js';
 import {ensureBloodCirculationReview} from './blood-circulation-review.js';
+import {ensureDnaDiscoveryReview} from './dna-discovery-review.js';
 import {calendarState, updateCalendar} from './calendar.js';
 import {handleJeopardy} from './jeopardy.js';
 const cookieName = '__Host-review-session';
@@ -79,6 +80,7 @@ export async function handleApi(request, env, storage) {
     // Apply dated review updates before serving review cards.
     await ensureMitosisReview(storage);
     await ensureBloodCirculationReview(storage);
+    await ensureDnaDiscoveryReview(storage);
     const bank = await storage.get('bank');
     if (!bank) return json({teacher: isTeacher, courses: [], needsImport: true});
     const courses = [];
@@ -90,7 +92,7 @@ export async function handleApi(request, env, storage) {
       }
       courses.push({id: course.id, name: course.name, sets});
     }
-    return json({teacher: isTeacher, courses, reviewRevision: 'blood-circulation-2026-11-30'});
+    return json({teacher: isTeacher, courses, reviewRevision: 'dna-discovery-2026-12-01'});
   }
   if (!isTeacher) return json({error: 'Sign in with your teacher password.'}, 401);
   if (path === '/api/calendar' && method === 'POST') {
